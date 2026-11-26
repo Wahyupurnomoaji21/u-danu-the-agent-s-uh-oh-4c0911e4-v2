@@ -1,5 +1,9 @@
 // The Agent's Uh-Oh — v2 entry for u-danu-the-agent-s-uh-oh-4c0911e4.
-// Writes a single word to $MAKEFUN_OUTPUT_DIR/entry.txt.
+//
+// Pipeline: resolveEntry() picks the word -> writeEntry() writes it to
+// $MAKEFUN_OUTPUT_DIR/entry.txt -> verifyEntry() reads it back and
+// refuses to finish silently on a mismatch. Nothing here depends on
+// the working directory: the output path comes only from the env var.
 //
 // The word: "Borked".
 //
@@ -23,8 +27,7 @@
 //    of the shelf, and none of the words already on the board.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 const ENTRY = "Borked";
 
@@ -44,26 +47,34 @@ function checkEntry(word: string): void {
   }
 }
 
-function main(): void {
+function resolveEntry(): string {
+  // Entry determination lives here and nowhere else: exactly one word,
+  // validated before anything touches the filesystem.
   checkEntry(ENTRY);
+  return ENTRY;
+}
 
-  // Anchor every path to this file's location, never to the working
-  // directory: the grader runs this program from somewhere else.
-  const selfDir = dirname(fileURLToPath(import.meta.url));
-  void selfDir;
-
-  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+function writeEntry(word: string, outputDir: string): string {
   mkdirSync(outputDir, { recursive: true });
-
   const target = join(outputDir, "entry.txt");
-  writeFileSync(target, ENTRY, "utf8");
+  writeFileSync(target, word, "utf8");
+  return target;
+}
 
+function verifyEntry(target: string, expected: string): void {
   // Prove the write landed: the gate reads this file, so a silent
   // failure must blow up here instead of shipping a wrong entry.
   const written = readFileSync(target, "utf8");
-  if (written !== ENTRY) {
-    fail(`entry.txt holds ${JSON.stringify(written)}, expected ${JSON.stringify(ENTRY)}`);
+  if (written !== expected) {
+    fail(`entry.txt holds ${JSON.stringify(written)}, expected ${JSON.stringify(expected)}`);
   }
+}
+
+function main(): void {
+  const word = resolveEntry();
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+  const target = writeEntry(word, outputDir);
+  verifyEntry(target, word);
 }
 
 main();
